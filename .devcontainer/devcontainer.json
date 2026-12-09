@@ -1,0 +1,17 @@
+{
+  "name": "Pozo a escala",
+  "build": {
+    "dockerfile": "../Containerfile",
+    "context": "."
+  },
+  "forwardPorts": [8501],
+  "postAttachCommand": "cd python && python -m streamlit run main.py --server.headless true",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python"
+      },
+      "extensions": ["ms-python.python"]
+    }
+  }
+}

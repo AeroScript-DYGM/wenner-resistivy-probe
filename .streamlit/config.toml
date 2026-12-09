@@ -1,0 +1,6 @@
+[theme]
+primaryColor = "#6C1D45"           # Guinda IPN (botones y elementos activos)
+backgroundColor = "#1B4D3E"        # Verde bosque (fondo del área central)
+secondaryBackgroundColor = "#FFFFFF" # Blanco (barra lateral y cuadros de texto)
+textColor = "#FFFFFF"              # Texto blanco sobre el fondo verde bosque
+font = "sans serif"

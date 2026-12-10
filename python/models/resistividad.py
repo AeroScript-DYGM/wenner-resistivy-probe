@@ -4,14 +4,15 @@ PI = 3.14159265
 
 
 class Resistividad(Medicion):            # herencia
-    def __init__(self, profundidad, voltaje, corriente, a=0.05):
-        super().__init__(profundidad, voltaje, corriente)
-        self.a = a                       # separacion de electrodos en m
+    def __init__(self, muestra, delta_v, corriente_ma, a=0.20):
+        super().__init__(muestra, delta_v, corriente_ma)
+        self.a = a                       # separacion entre electrodos en m
 
-    def calcular(self):                  # Wenner: rho = 2*pi*a*V/I
-        if self.corriente <= 0:
+    def calcular(self):                  # Wenner: rho = 2*pi*a*(dV/I)
+        if self.corriente_ma <= 0:
             return 0
-        return 2 * PI * self.a * self.voltaje / self.corriente
+        resistencia = self.delta_v / (self.corriente_ma / 1000)
+        return 2 * PI * self.a * resistencia
 
     def describir(self):                 # polimorfismo
         return f"{super().describir()} | rho={self.calcular():.1f} ohm·m"

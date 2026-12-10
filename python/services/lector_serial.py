@@ -1,73 +1,88 @@
-import serial
 from models.capa import Capa
-
-R_SHUNT = 10.0  # ohms
 
 
 class LectorSerial:
-    """Lee líneas desde texto, simulación o puerto serial del ESP32 sin guardar ni calcular."""
+    """Interpreta las tramas del ESP32: texto, simulación o puerto serial.
 
-    def __init__(self, puerto="COM3", baudrate=115200, timeout=1.0, r_shunt=R_SHUNT):
+    Formatos aceptados:
+      DATA,muestra,delta_v,corriente_ma,rho,diagnostico   (puerto serial)
+      muestra,espaciamiento_m,delta_v,corriente_ma,rho,diagnostico   (lecturas.csv)
+      hora,muestra,delta_v,corriente_ma,rho,diagnostico   (archivo del PC)
+    """
+
+    def __init__(self, puerto="COM3", baudrate=115200, timeout=1.0):
         self.puerto = puerto
         self.baudrate = baudrate
         self.timeout = timeout
-        self.r_shunt = r_shunt
+
+    def convertir_linea(self, linea):
+        linea = linea.strip()
+        if linea.startswith("DATA,"):
+            linea = linea[5:]
+        partes = [p.strip() for p in linea.split(",")]
+        a = 0.20
+        if len(partes) == 5:
+            muestra, dv, i_ma = partes[0], partes[1], partes[2]
+        elif len(partes) == 6 and ":" in partes[0]:
+            muestra, dv, i_ma = partes[1], partes[2], partes[3]
+        elif len(partes) == 6:
+            muestra, dv, i_ma = partes[0], partes[2], partes[3]
+            try:
+                a = float(partes[1])
+            except ValueError:
+                return None
+        else:
+            return None                  # ERROR,circuito_abierto, encabezados...
+        try:
+            return Capa(int(float(muestra)), float(dv), float(i_ma), a)
+        except ValueError:
+            return None
 
     def leer_texto(self, texto):
-        """Convierte líneas 'profundidad,voltaje_MN,voltaje_shunt' en objetos Capa."""
+        """Convierte las tramas del ESP32 en objetos Capa."""
         lista = []
         for linea in texto.strip().splitlines():
-            linea = linea.strip()
-            if not linea:
-                continue
-            if linea.startswith("DATA,"):
-                linea = linea.removeprefix("DATA,")
-
-            partes = [p.strip() for p in linea.split(",")]
-            if len(partes) != 3:
-                continue
-
-            try:
-                prof, v_mn, v_shunt = float(partes[0]), float(partes[1]), float(partes[2])
-            except ValueError:
-                continue
-
-            if v_mn > 0 and v_shunt > 0:
-                corriente = v_shunt / self.r_shunt
-                lista.append(Capa(prof, v_mn, corriente))
+            capa = self.convertir_linea(linea)
+            if capa is not None:
+                lista.append(capa)
         return lista
 
     def simular(self):
-        """Genera una lista de prueba de objetos Capa para estratigrafía."""
+        """20 lecturas de prueba (la muestra 10 es mala a propósito)."""
         lista = []
-        prof = 2
-        while prof <= 30:
-            if prof <= 10:
-                rho = 900
-            elif prof <= 20:
-                rho = 180
-            else:
-                rho = 25
-            rho = rho * (1 + (prof % 3 - 1) * 0.08)
-            corriente = 0.002
-            voltaje = rho * corriente / (2 * 3.14159265 * 0.05)
-            lista.append(Capa(prof, voltaje, corriente))
-            prof += 2
+        n = 1
+        while n <= 20:
+            dv = 0.067 + (n % 5 - 2) * 0.002
+            if n == 10:
+                dv = 0.150
+            lista.append(Capa(n, dv, 0.474))
+            n += 1
         return lista
 
-    def leer_serial(self, cantidad=20, puerto=None):
-        """Lee un número fijo de líneas del serial y devuelve los objetos Capa."""
+    def leer_serial(self, cantidad=20, puerto=None, espera=30):
+        """Espera 'cantidad' lecturas del ESP32 (se manda una por cada pulsacion del boton).
+
+        Se detiene si pasan 'espera' lecturas vacias seguidas (~1 s cada una).
+        """
+        import serial                    # pip install pyserial (solo si se usa)
         puerto_uso = puerto or self.puerto
-        lineas = []
+        lista = []
+        vacias = 0
         with serial.Serial(puerto_uso, self.baudrate, timeout=self.timeout) as esp32:
-            for _ in range(cantidad):
+            while len(lista) < cantidad and vacias < espera:
                 linea = esp32.readline().decode("utf-8", errors="ignore").strip()
-                if linea:
-                    lineas.append(linea)
-        return self.leer_texto("\n".join(lineas))
+                if linea == "":
+                    vacias += 1
+                    continue
+                vacias = 0
+                capa = self.convertir_linea(linea)
+                if capa is not None:
+                    lista.append(capa)
+        return lista
 
     def escuchar(self, puerto=None):
         """Lectura continua en vivo desde el ESP32; entrega cada Capa conforme llega."""
+        import serial                    # pip install pyserial (solo si se usa)
         puerto_uso = puerto or self.puerto
         with serial.Serial(puerto_uso, self.baudrate, timeout=self.timeout) as esp32:
             while True:
@@ -85,6 +100,6 @@ if __name__ == "__main__":
     lector = LectorSerial(puerto="COM3", baudrate=115200)
     try:
         for capa in lector.escuchar():
-            print(capa)
+            print(capa.describir())
     except KeyboardInterrupt:
         print("\nLectura detenida.")
